@@ -18,14 +18,39 @@ class Table2 {
 public:
   Table2( ) {
     // initialize by yourself
+    pthread_mutex_init(&lock, NULL);
+
+    // condition variables (each philosopher)
+      for (int i = 0; i < PHILOSOPHERS; i++) {
+         pthread_cond_init(&self[i], NULL);
+      }
+
+    // all philosopher THINK at first
+    for (int i = 0; i < PHILOSOPHERS; i++) {
+        state[i] = THINKING;
+    }
+
   }
   void pickup( int i ) {
-    // implement by yourself by referring to the textbook. 
+    // enter critical section
+    pthread_mutex_lock(&lock);
+    // Philosopher wants to eat
+    state[i] = HUNGRY;
+    test(i); // try picking up chopsticks
+    while(state[i] != EATING ) { // wait until chopsticks are available
+        pthread_cond_wait(&self[i], &lock);
+    }
+    pthread_mutex_unlock(&lock); //  leave critical section
     cout << "philosopher[" << i << "] picked up chopsticks" << endl;
   }
 
   void putdown( int i ) {
-    // implement by yourself by referring to the textbook.
+    // enter critical section
+    pthread_mutex_lock(&lock);
+    state[i] = THINKING; //  done eating, put down chopsticks
+    test((i + PHILOSOPHERS - 1) % PHILOSOPHERS); // left neighbor check
+      test((i + 1) % PHILOSOPHERS); // right neighbor check
+    pthread_mutex_unlock(&lock); // leave critical section
     cout << "philosopher[" << i << "] put down chopsticks" << endl;
   }
 
@@ -35,7 +60,21 @@ private:
   pthread_cond_t self[PHILOSOPHERS];
 
   void test( int i ) {
-    // implement by yourself
+    int left = (i + PHILOSOPHERS - 1) % PHILOSOPHERS;
+    int right =  (i + 1) % PHILOSOPHERS;
+
+    // check if philosopher i can start eating
+    // state[i] = HUNGRY (philosopher i wants to eat)
+    // state[left] != EATING" (the philosopher to the left is not eating)
+    // state[right] != EATING" (the philosopher to the right is not eating)
+    if (state[i] == HUNGRY && state[left] != EATING && state[right] != EATING) {
+        // philosopher i can eat now
+        state[i] = EATING;
+        // wake up philosopher i if WAITING, sends signal to condition variable
+        // that is associated with philosopher i, letting it proceed
+        // from pthread_cond_wait()
+        pthread_cond_signal(&self[i]);
+    }
   }
 };
 
@@ -50,13 +89,15 @@ public:
     pthread_mutex_init(&table_lock, NULL);
   }
   void pickup( int i ) {
-    // lock by yourself
+    // lock the entire table before chopsticks are picked up
+    pthread_mutex_lock(&table_lock);
     cout << "philosopher[" << i << "] picked up chopsticks" << endl;
   }
 
   void putdown( int i ) {
     cout << "philosopher[" << i << "] put down chopsticks" << endl;
-    // unlock by yourself
+    // unlock so others can pick up chopsticks
+    pthread_mutex_unlock(&table_lock);
   }
 
 private:
